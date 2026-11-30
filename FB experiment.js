@@ -805,15 +805,15 @@ const teacherOnlyFeedback = {
     const bannerHtml = PREVIEW_MODE ? `<div class="preview-banner">【プレビューモード】教師単独FB（API通信なし）</div>` : "";
     survey.getQuestionByName("teacher_only_workspace").html = `
       ${bannerHtml}
-      <div class="${PREVIEW_MODE ? "split-workspace has-preview-banner" : "split-workspace"}">
+      <div class="${PREVIEW_MODE ? "split-workspace teacher-only-workspace has-preview-banner" : "split-workspace teacher-only-workspace"}">
         <div class="workspace-left">
+          ${buildTaskEssayHtml(selectedTask)}
+        </div>
+        <div class="workspace-right">
           <div class="teacher-only-notice">
             <h3>教師単独フィードバック</h3>
             <p>この課題ではAIを使用せず、教師自身でフィードバックを作成してください。</p>
           </div>
-        </div>
-        <div class="workspace-right">
-          ${buildTaskEssayHtml(selectedTask)}
           <div class="teacher-final-box">
             <label for="teacher-only-final-feedback" class="teacher-final-label">最終FB（教師が作成）</label>
             <textarea id="teacher-only-final-feedback" class="teacher-final-textarea" placeholder="最終フィードバックを入力してください。">${escapeHtml(teacherFinalDraft)}</textarea>
