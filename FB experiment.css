@@ -355,12 +355,29 @@
     color: #1e293b;
     margin-bottom: 0.5rem;
   }
+  .task-essay-content {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    text-align: left;
+  }
+  .task-essay-topic {
+    padding-bottom: 0.75rem;
+    margin-bottom: 0.85rem;
+    border-bottom: 1px solid #cbd5e1;
+    font-weight: 700;
+    line-height: 1.5;
+    color: #0f172a;
+    overflow-wrap: anywhere;
+  }
+  .task-essay-topic-label {
+    font-size: 0.78rem;
+    margin-bottom: 0.3rem;
+    color: #475569;
+  }
   .task-essay-text {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-    overflow-y: auto;
-    flex: 1 1 auto;
-    min-height: 0;
     text-align: left;
     line-height: 1.7;
     color: #0f172a;
