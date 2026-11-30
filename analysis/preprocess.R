@@ -74,7 +74,6 @@ expand <- function(x) {
   v <- list()
   for(k in a_items) {
     v[[k]] <- scalar_num(r[[k]],1,8)
-    v[[paste0(k,"_change")]] <- v[[k]]-4.5
   }
   for(k in names(reason_keys)) {
     vals <- unlist(r[[k]],use.names=FALSE)
@@ -95,20 +94,10 @@ q <- q %>% left_join(counts,by=keys) %>% mutate(
   collaborative_completed_attempt_count=coalesce(collaborative_completed_attempt_count,collaborative_count))
 expanded <- bind_rows(lapply(q$response,expand))
 questionnaire <- bind_cols(select(q,all_of(keys),questionnaire_version,rt,teacher_only_attempt_uid,collaborative_attempt_uid,teacher_only_completed_attempt_count,collaborative_completed_attempt_count),expanded)
-save(questionnaire,"questionnaire")
-ratings <- questionnaire %>%
-  select(all_of(keys),questionnaire_version,all_of(a_items)) %>%
-  pivot_longer(all_of(a_items),names_to="item",values_to="rating")
-save(ratings,"questionnaire_ratings")
-
-reason_columns <- unlist(lapply(names(reason_keys),function(item) paste(item,reason_keys[[item]],sep="_")),use.names=FALSE)
-reasons <- questionnaire %>%
-  select(all_of(keys),questionnaire_version,all_of(reason_columns)) %>%
-  pivot_longer(all_of(reason_columns),names_to=c("item","option"),
-    names_pattern="^(b[12]_.*_reasons)_(.+)$",values_to="selected")
-save(reasons,"questionnaire_reasons")
-
-save(select(questionnaire,all_of(keys),questionnaire_version,b3_comment),"questionnaire_comments")
+questionnaire_columns <- c(keys,a_items,
+  unlist(lapply(names(reason_keys),function(item) paste(item,reason_keys[[item]],sep="_")),use.names=FALSE),
+  "b3_comment","c1_feedback_experience","c2_ai_experience","qualification_types")
+save(select(questionnaire,all_of(questionnaire_columns)),"questionnaire")
 save(select(questionnaire,all_of(keys),c1_feedback_experience,c2_ai_experience,qualification_types,starts_with("cefr_"),toeic_combined_score),"participants")
 wide <- tasks %>% select(all_of(keys),condition,essay_id,task_order,duration_seconds) %>% pivot_wider(names_from=condition,values_from=c(essay_id,task_order,duration_seconds))
 wide <- mutate(wide,duration_difference=duration_seconds_collaborative-duration_seconds_teacher_only)
