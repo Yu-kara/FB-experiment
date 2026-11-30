@@ -106,7 +106,6 @@ function loadConsentFromExternalJS() {
 let password = null;
 let participantId = "";
 let selectedTask = null;
-let currentAttemptId = 0;
 let currentAttemptUid = null;
 const sessionId = (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function")
   ? crypto.randomUUID()
@@ -133,6 +132,9 @@ function clearLoadingTimer() {
 }
 
 const jsPsych = initJsPsych({
+  on_trial_finish: data => {
+    delete data.stimulus;
+  },
   on_finish: () => {
     clearLoadingTimer();
     password = null;
@@ -185,15 +187,15 @@ function buildChatThreadHtml(generations, pastReviews) {
     messageBlocks.push(`
       <div class="chat-row-ai"${latestAttr}>
         <div class="chat-meta-ai"><span>${escapeHtml(aiLabel)}</span> ${badgeHtml}</div>
-        <div class="chat-bubble-ai${latestClass}">${escapeHtml(generations[i].ai_feedback)}</div>
+        <div class="chat-bubble-ai${latestClass}">${escapeHtml(generations[i].response)}</div>
       </div>
     `);
 
-    if (pastReviews[i] && pastReviews[i].followup_prompt) {
+    if (pastReviews[i] && pastReviews[i].response) {
       messageBlocks.push(`
         <div class="chat-row-user">
           <div class="chat-meta-user">あなた（追質問 ${i + 1}回目）</div>
-          <div class="chat-bubble-user">${escapeHtml(pastReviews[i].followup_prompt)}</div>
+          <div class="chat-bubble-user">${escapeHtml(pastReviews[i].response)}</div>
         </div>
       `);
     }
@@ -229,7 +231,6 @@ const consent = {
   stimulus: () => `${PREVIEW_MODE ? '<p class="preview-banner">【プレビュー】AI通信は行いません。プレビューデータは研究分析に使用しないでください。</p>' : ""}${consentHtml}`,
   choices: ["説明を理解し、研究参加に同意する", "同意しない"],
   on_finish: data => {
-    data.consent_given = data.response === 0;
     data.consent_version = consentVersion;
   }
 };
@@ -407,10 +408,9 @@ const taskMenu = {
           currentTaskOrder = completedTaskOrders.get(nextTask.task_id) || completedTaskIds.size + 1;
           teacherFinalDraft = "";
           taskStartedAt = new Date().toISOString();
-          currentAttemptId += 1;
           currentAttemptUid = (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function")
             ? crypto.randomUUID()
-            : `${sessionId}_attempt_${currentAttemptId}`;
+            : `${sessionId}_attempt_${jsPsych.data.get().count()}`;
           shouldExitSession = false;
           survey.completeLastPage();
         });
@@ -441,17 +441,8 @@ const taskMenu = {
     setTimeout(bindMenuControls, 50);
   },
   on_finish: data => {
-    data.participant_id = participantId || null;
-    data.menu_action = shouldExitSession ? "exit_experiment" : "select_task";
-    data.selected_task_id = selectedTask ? selectedTask.task_id : null;
-    data.selected_task_label = selectedTask ? selectedTask.task_label : null;
-    data.essay_id = selectedTask ? selectedTask.essay_id : null;
-    data.task_order = selectedTask ? currentTaskOrder : null;
-    data.condition = selectedTask ? selectedTask.condition : null;
-    data.attempt_id = selectedTask ? currentAttemptId : null;
-    data.attempt_uid = selectedTask ? currentAttemptUid : null;
-    data.selected_at = new Date().toISOString();
-    delete data.response;
+    data.response = shouldExitSession ? "exit_experiment" : "select_task";
+    if (selectedTask) data.attempt_uid = currentAttemptUid;
   }
 };
 
@@ -469,17 +460,13 @@ const taskIntro = {
     survey.completeText = selectedTask.condition === "teacher_only" ? "教師単独FBを開始" : "AIに初期フィードバックを生成させる";
   },
   on_finish: data => {
-    data.participant_id = participantId;
-    data.attempt_id = currentAttemptId;
     data.attempt_uid = currentAttemptUid;
     data.task_order = currentTaskOrder;
     data.task_id = selectedTask.task_id;
-    data.task_label = selectedTask.task_label;
     data.condition = selectedTask.condition;
     data.essay_id = selectedTask.essay_id;
     data.essay_topic = selectedTask.essay_topic;
     data.essay_text = getEssayText(selectedTask);
-    data.viewed_at = new Date().toISOString();
     delete data.response;
   }
 };
@@ -490,7 +477,7 @@ const generation = {
   async: true,
   on_load: () => {
     clearLoadingTimer();
-    const count = jsPsych.data.get().filter({ feedback_phase: "generation", attempt_id: currentAttemptId }).count();
+    const count = jsPsych.data.get().filter({ feedback_phase: "generation", attempt_uid: currentAttemptUid }).count();
     const baseMsg = count === 0
       ? "課題の文章に対する初期フィードバックを生成しています..."
       : "追質問に対するAIの回答を生成しています...";
@@ -510,8 +497,8 @@ const generation = {
   },
   data: { feedback_phase: "generation" },
   func: done => {
-    const pastGenerations = jsPsych.data.get().filter({ feedback_phase: "generation", attempt_id: currentAttemptId }).values();
-    const pastReviews = jsPsych.data.get().filter({ feedback_phase: "review", attempt_id: currentAttemptId }).values();
+    const pastGenerations = jsPsych.data.get().filter({ feedback_phase: "generation", attempt_uid: currentAttemptUid }).values();
+    const pastReviews = jsPsych.data.get().filter({ feedback_phase: "review", attempt_uid: currentAttemptUid }).values();
     const turnIndex = pastGenerations.length + 1;
     const isFirstTurn = turnIndex === 1;
 
@@ -524,29 +511,20 @@ const generation = {
     if (!isFirstTurn) {
       const historyLines = [essayInput, "作文テーマは添削対象ではありません。以下は、これまでのやり取りの履歴です。"];
       for (let i = 0; i < pastGenerations.length; i++) {
-        historyLines.push(`【AIの回答（${i + 1}回目）】\n${pastGenerations[i].ai_feedback}`);
-        if (pastReviews[i] && pastReviews[i].followup_prompt) {
-          historyLines.push(`【教員からの追質問・修正指示（${i + 1}回目）】\n${pastReviews[i].followup_prompt}`);
+        historyLines.push(`【AIの回答（${i + 1}回目）】\n${pastGenerations[i].response}`);
+        if (pastReviews[i] && pastReviews[i].response) {
+          historyLines.push(`【教員からの追質問・修正指示（${i + 1}回目）】\n${pastReviews[i].response}`);
         }
       }
-      userPromptInTurn = pastReviews[pastReviews.length - 1].followup_prompt;
+      userPromptInTurn = pastReviews[pastReviews.length - 1].response;
       historyLines.push("上記の学習者の文章とこれまでのやり取りを踏まえ、最新の教員からの追質問・修正指示に対して新たな回答を提示してください。");
       apiInputText = historyLines.join("\n\n");
     }
 
     const record = {
-      participant_id: participantId,
-      attempt_id: currentAttemptId,
       attempt_uid: currentAttemptUid,
-      task_order: currentTaskOrder,
-      task_id: selectedTask.task_id,
-      task_label: selectedTask.task_label,
-      condition: selectedTask.condition,
-      essay_id: selectedTask.essay_id,
       turn_index: turnIndex,
-      user_prompt: userPromptInTurn,
       system_prompt: SYSTEM_PROMPT,
-      api_input: apiInputText,
       model: SETTINGS.model,
       reasoning_effort: SETTINGS.reasoningEffort,
       temperature: SETTINGS.temperature,
@@ -576,12 +554,14 @@ const generation = {
   },
   on_finish: data => {
     clearLoadingTimer();
-    Object.assign(data, data.value);
+    const { ai_feedback, ...metadata } = data.value;
+    Object.assign(data, metadata);
+    data.response = ai_feedback ?? null;
     delete data.value;
   }
 };
 
-// 7. 左右2カラム対話画面（終了時に全会話履歴を自動集約して記録し、トップ画面へ戻る）
+// 7. 左右2カラム対話画面（追質問と最終FBを各試行に記録する）
 const reviewAndRefine = {
   type: jsPsychSurvey,
   min_width: "0px",
@@ -599,8 +579,8 @@ const reviewAndRefine = {
     pendingReviewAction = null;
     pendingFollowupText = null;
 
-    const generations = jsPsych.data.get().filter({ feedback_phase: "generation", attempt_id: currentAttemptId }).values();
-    const pastReviews = jsPsych.data.get().filter({ feedback_phase: "review", attempt_id: currentAttemptId }).values();
+    const generations = jsPsych.data.get().filter({ feedback_phase: "generation", attempt_uid: currentAttemptUid }).values();
+    const pastReviews = jsPsych.data.get().filter({ feedback_phase: "review", attempt_uid: currentAttemptUid }).values();
 
     const bannerHtml = PREVIEW_MODE
       ? `<div class="preview-banner">【プレビューモード】参加者ID: ${escapeHtml(participantId)} ／ ${escapeHtml(selectedTask.task_label)}（API通信なし）</div>`
@@ -720,36 +700,30 @@ const reviewAndRefine = {
     setTimeout(bindControls, 50);
   },
   on_finish: data => {
-    const generations = jsPsych.data.get().filter({ feedback_phase: "generation", attempt_id: currentAttemptId }).values();
+    const generations = jsPsych.data.get().filter({ feedback_phase: "generation", attempt_uid: currentAttemptUid }).values();
     const action = pendingReviewAction || "finish";
     const followupPrompt = action === "refine" ? pendingFollowupText : null;
 
-    data.participant_id = participantId;
-    data.attempt_id = currentAttemptId;
     data.task_order = currentTaskOrder;
     data.task_id = selectedTask.task_id;
-    data.task_label = selectedTask.task_label;
     data.condition = selectedTask.condition;
     data.essay_id = selectedTask.essay_id;
     data.attempt_uid = currentAttemptUid;
     data.turn_index = generations.length;
     data.action = action;
-    data.followup_prompt = followupPrompt;
-    data.reviewed_at = new Date().toISOString();
+    data.response = followupPrompt;
 
     if (action === "finish") {
       completedTaskIds.add(selectedTask.task_id);
       completedTaskOrders.set(selectedTask.task_id, currentTaskOrder);
 
       data.task_completed = true;
-      data.teacher_final_feedback = teacherFinalDraft.trim();
+      data.response = teacherFinalDraft.trim();
       data.task_started_at = taskStartedAt;
       data.task_completed_at = new Date().toISOString();
       data.task_duration_ms = taskStartedAt ? Date.parse(data.task_completed_at) - Date.parse(taskStartedAt) : null;
       teacherFinalDraft = "";
     }
-
-    delete data.response;
   }
 };
 
@@ -815,15 +789,12 @@ const teacherOnlyFeedback = {
   },
   on_finish: data => {
     const completedAt = new Date().toISOString();
-    data.participant_id = participantId;
-    data.attempt_id = currentAttemptId;
     data.attempt_uid = currentAttemptUid;
     data.task_order = currentTaskOrder;
     data.task_id = selectedTask.task_id;
-    data.task_label = selectedTask.task_label;
     data.condition = selectedTask.condition;
     data.essay_id = selectedTask.essay_id;
-    data.teacher_final_feedback = teacherFinalDraft.trim();
+    data.response = teacherFinalDraft.trim();
     data.task_completed = true;
     data.task_started_at = taskStartedAt;
     data.task_completed_at = completedAt;
@@ -831,7 +802,6 @@ const teacherOnlyFeedback = {
     completedTaskIds.add(selectedTask.task_id);
     completedTaskOrders.set(selectedTask.task_id, currentTaskOrder);
     teacherFinalDraft = "";
-    delete data.response;
   }
 };
 
@@ -840,14 +810,12 @@ const generationFailure = {
   type: jsPsychHtmlButtonResponse,
   data: { feedback_phase: "generation_failure_notice" },
   stimulus: () => {
-    const lastGen = jsPsych.data.get().filter({ feedback_phase: "generation", attempt_id: currentAttemptId }).last(1).values()[0];
+    const lastGen = jsPsych.data.get().filter({ feedback_phase: "generation", attempt_uid: currentAttemptUid }).last(1).values()[0];
     return `<p>AIの応答を取得できませんでした。課題選択画面に戻ります。</p>
       <p style="font-size:0.85rem; color:#64748b;">詳細: ${escapeHtml(lastGen?.api_error || "不明なエラー")}</p>`;
   },
   choices: ["課題選択へ戻る"],
   on_finish: data => {
-    data.participant_id = participantId;
-    data.attempt_id = currentAttemptId;
     data.attempt_uid = currentAttemptUid;
     data.task_id = selectedTask ? selectedTask.task_id : null;
   }
@@ -860,23 +828,23 @@ const collaborativeLoop = {
     {
       timeline: [reviewAndRefine],
       conditional_function: () => {
-        const lastGen = jsPsych.data.get().filter({ feedback_phase: "generation", attempt_id: currentAttemptId }).last(1).values()[0];
+        const lastGen = jsPsych.data.get().filter({ feedback_phase: "generation", attempt_uid: currentAttemptUid }).last(1).values()[0];
         return !lastGen.api_error;
       }
     },
     {
       timeline: [generationFailure],
       conditional_function: () => {
-        const lastGen = jsPsych.data.get().filter({ feedback_phase: "generation", attempt_id: currentAttemptId }).last(1).values()[0];
+        const lastGen = jsPsych.data.get().filter({ feedback_phase: "generation", attempt_uid: currentAttemptUid }).last(1).values()[0];
         return Boolean(lastGen.api_error);
       }
     }
   ],
   loop_function: () => {
-    const lastGen = jsPsych.data.get().filter({ feedback_phase: "generation", attempt_id: currentAttemptId }).last(1).values()[0];
+    const lastGen = jsPsych.data.get().filter({ feedback_phase: "generation", attempt_uid: currentAttemptUid }).last(1).values()[0];
     if (lastGen.api_error) return false;
 
-    const lastReview = jsPsych.data.get().filter({ feedback_phase: "review", attempt_id: currentAttemptId }).last(1).values()[0];
+    const lastReview = jsPsych.data.get().filter({ feedback_phase: "review", attempt_uid: currentAttemptUid }).last(1).values()[0];
     return lastReview.action === "refine";
   }
 };
@@ -908,14 +876,11 @@ const taskMenuLoop = {
 // 質問項目は External JS (questionnaire.js)、派生変数は analysis/ のRで管理する。
 function questionnaireContext() {
   const rows = jsPsych.data.get().filter({ task_completed: true }).values();
-  const context = { participant_id: participantId, questionnaire_preview: PREVIEW_MODE };
+  const context = { questionnaire_preview: PREVIEW_MODE };
   for (const condition of ["teacher_only", "collaborative"]) {
     const matching = rows.filter(row => row.condition === condition);
     const last = matching[matching.length - 1];
     context[condition + "_attempt_uid"] = last?.attempt_uid ?? null;
-    context[condition + "_essay_id"] = last?.essay_id ?? null;
-    context[condition + "_task_order"] = last?.task_order ?? null;
-    context[condition + "_completed_attempt_count"] = matching.length;
   }
   return context;
 }

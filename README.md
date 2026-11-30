@@ -41,7 +41,7 @@ flowchart TD
 | `FB experiment.js` | Cognition.run の Source code に設定する実験本体 |
 | `FB experiment.css` | Cognition.run の External CSS に登録する画面スタイル |
 | `consent.js` | **External JSに登録する**研究説明・同意確認本文（研究者情報はここで編集する） |
-| `questionnaire.js` | **External JSに登録する**教員負担アンケート・回答の集計用符号化・CEFR換算 |
+| `questionnaire.js` | **External JSに登録する**教員負担アンケート |
 
 画像・OCRは使用しません。研究者が作成した作文の**同じテキスト**を、教師にはHTMLで表示し、AIにはAPI入力として送信します。
 
@@ -118,24 +118,23 @@ const SETTINGS = {
 | `task_order` | 実施した課題が参加者内で何番目か（1または2。再実施は元の番号を維持） |
 | `condition` | `teacher_only` または `collaborative` |
 | `essay_id` | 研究者が作成した作文 |
-| `attempt_id` | 同一セッション中の試行連番 |
 | `attempt_uid` | 再実施を含め、各試行を区別するID |
 | `turn_index` | 各試行内のAI応答ターン番号 |
 
 現在の作文は研究者が作成するため、`student_id` は設けていません。
 
-jsPsychの各試行は `feedback_phase` で識別できます（例：`consent`、`task_menu`、`task_intro`、`generation`、`review`）。同意試行では`consent_given`（真偽値）と`consent_version`（説明文の版）を保存します。
+jsPsychの各試行は `feedback_phase` で識別できます（例：`consent`、`task_menu`、`task_intro`、`generation`、`review`）。同意試行では `response`（0＝同意、1＝同意しない）と `consent_version`（説明文の版）を保存します。画面表示用の `stimulus` HTML とパスワードは実験コードの保存データから除きます。
 
 **教師が最終FBを確定したレコード**には、以下が保存されます。協働条件では `feedback_phase: review`、単独条件では `feedback_phase: teacher_only_feedback` のレコードです。
 
 | 項目 | 内容 |
 | --- | --- |
-| `teacher_final_feedback` | **教師が完成させた最終FB（研究上の最終成果物）** |
+| `response` | **教師が完成させた最終FB（研究上の最終成果物）** |
 | `task_started_at` / `task_completed_at` / `task_duration_ms` | 両条件で記録する経過時間（協働条件はAIの応答待ちを含む） |
 | `essay_id` | 対象作文ID（テーマ・本文は task_intro に記録） |
 | `participant_id` / `attempt_uid` | 教師・試行識別 |
 
-協働条件の各 `generation` レコードには、AI応答、API入力、モデル設定なども記録されます。教師単独条件ではAI生成は行いません。初期AI出力・対話履歴・ターン数は分析時に generation / review を attempt_uid と turn_index で結合して復元します。**AIの最後の応答は教師の最終FBとしては扱いません。** 対話ログで確認可能です。
+協働条件では `generation` の `response` にAI応答、`review` の `response` に教師の追質問（`action=refine`）または最終FB（`action=finish`）を保存します。モデル設定・システムプロンプトは生成行に保存し、作文と過去のやり取りを含むAPI入力全文の重複保存を省きます。Rで `participant_id`・`session_id`・`attempt_uid`・`turn_index` を使って対話を結合します。
 
 これらはコード上の保存フィールドの説明です。Cognition.runでの実際のデータ出力・エクスポートについては本番テストで検証してください。
 
@@ -157,7 +156,7 @@ B1・B2は選択肢ごとの度数と当該質問の有効回答者を分母と�
 
 ### 保存データ
 
-アンケートのレコードは `feedback_phase: "workload_questionnaire"` で識別できます。参加者ID・セッションIDに加え、両条件の最新の完了試行の `*_attempt_uid`・`*_essay_id`・`*_task_order` と完了試行数 `*_completed_attempt_count` を保存します。再実施があった場合は直近の完了試行に紐付けますが、アンケートが複数回の経験を反映する可能性があるため分析時に注意してください。
+アンケートのレコードは `feedback_phase: "workload_questionnaire"` で識別できます。参加者ID・セッションIDに加え、両条件の最新の完了試行の `*_attempt_uid` を保存します。作文IDと課題順は課題行から取得し、完了試行数はRで集計します。再実施があった場合は直近の完了試行に紐付けますが、アンケートが複数回の経験を反映する可能性があるため分析時に注意してください。
 
 | 項目 | 内容 |
 | --- | --- |
@@ -166,7 +165,7 @@ B1・B2は選択肢ごとの度数と当該質問の有効回答者を分母と�
 | `response` | Surveyの元回答（A・B・C・資格詳細を含むJSON） |
 | `rt` | アンケート回答時間（ms） |
 
-v6以降は回答原値を展開せず保存し、CEFR換算・再符号化・選択肢別フラグは `analysis/preprocess.R` と `analysis/cefr_mapping.R` で実施する。旧v4/v5のCSVも response が保持されていれば同じ処理を適用できる。試行単位の生データは変更しない。
+v6以降は回答原値を展開せず保存し、CEFR換算・再符号化・選択肢別フラグは `analysis/preprocess.R` と `analysis/cefr_mapping.R` で実施する。旧v4/v5/v6のCSVもアンケートの response が保持されていれば処理できます。Rは従来の専用列と新形式の response の両方に対応します。
 
 ### CEFRラベリング
 
