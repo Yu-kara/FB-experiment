@@ -9,7 +9,7 @@ const PREVIEW_MODE = true; // 画面確認後、本番運用前に必ず false �
 // External JS: consent.js、questionnaire.js（同意・アンケート用、プレビューでも必須）、encrypted-api-key.js（本番用）を登録してください。
 // External CSS: FB experiment.css の内容を Cognition.run に登録してください。
 // Plugins: survey / html-button-response / call-function を有効にしてください。
-// ESSAYS: 研究者が作成した作文を essay_text に登録してください（画像・OCRは使用しません）。
+// ESSAYS: 共通テーマと研究用作文2本を登録済み。誤りは原文のまま。
 // consent.js: 本番前に研究実施者の所属・氏名・指導教員・連絡先を入力してください。
 
 // ① 初期FBは表層的な誤りを優先し、後続対話は教師の指示に柔軟に対応
@@ -31,10 +31,23 @@ const SETTINGS = {
 };
 
 // 作文は2本のみ。条件×作文の4通りから参加者に指示された組み合わせを選択する。
-// 本番前に各essay_textを登録する。プレビューでは共通のダミー英文を表示する。
+// 作文1=A、作文2=B。テーマと本文を分離する。
+const ESSAY_TOPIC = "Does advertising have too much influence on the way people spend money?";
 const ESSAYS = [
-  { essay_id: "essay_1", task_label: "作文1", essay_text: null },
-  { essay_id: "essay_2", task_label: "作文2", essay_text: null }
+  { essay_id: "essay_1", task_label: "作文1", essay_topic: ESSAY_TOPIC, essay_text: `Advertising has become an essential part of modern society. Many companies use persausive messages to encourage consumers to purchase their products. Although advertising provides useful informations about new products, it can also affect people's finantial decisions. Whether this influence is excessive depends on how individuals respond to advertisements.
+
+People often purchase products who are promoted by famous celebrities. Such advertisements make products appear nice, even when their quality is uncertain. Since celebrities are familiar to many consumers, the products they recommend are likely to be more reliable. Consumers may also purchase products to repair everyday problems. However, they should avoid to buy unnecessary items simply because they are advertised.
+
+Online advertisements appear on social media every day. Some people are more consious of their spending habits than others. Advertising also creates serious problems for young consumers. Companies need to compete with each other, and customers have different expectations about products.
+
+In conclusion, advertising clearly influences the way people spend money. Nobody knows whether consumers become less dependent on advertising in the future. Advertising can be both beneficial and harmful to society. Therefore, people should consider its influence, although it is difficult to determine whether advertising itself is actually a problem.` },
+  { essay_id: "essay_2", task_label: "作文2", essay_topic: ESSAY_TOPIC, essay_text: `Advertising plays an important role in a competetive economy. Companies use different strategies to attract customers and increase their sales. Although commerical messages can influence consumers' choices, they also help people discover products that meet their needs. The relationship between advertising and spending is therefore not particularly simple.
+
+There are many websites which people can compare prices and read advertisements. These websites provide useful advices about available products. Consumers sometimes search a particular product through online advertisements. Since they can access more information, they are likely to make better financial decisions. However, businesses also use emotional messages to make their products seem good. Some consumers decide purchasing products without considering whether they actually need them.
+
+Advertisements are often displayed during television programmes. Greater public awarness of advertising techniques is necessary. Older consumers may have different shopping habits from younger consumers. Furthermore, online shopping has become increasingly popular in recent years.
+
+In conclusion, advertising can help consumers, but it can also encourage unnecessary spending. When people will encounter advertisements, they should think carefully about their purchasing decisions. Advertising is an important part of society, and its influence may be positive or negative depending on the circumstances. Both businesses and consumers have responsibilities in this situation.` }
 ];
 const CONDITIONS = [
   { condition: "teacher_only", label: "教師単独FB" },
@@ -150,7 +163,10 @@ function buildTaskEssayHtml(task, extraClass = "") {
   const cls = extraClass ? `task-essay-box ${extraClass}` : "task-essay-box";
   return `<div class="${cls}">
     <div class="task-essay-heading">${escapeHtml(task.task_label)}：作文</div>
-    <div class="task-essay-text">${escapeHtml(getEssayText(task))}</div>
+    <div class="task-essay-content">
+      <div class="task-essay-topic"><div class="task-essay-topic-label">作文テーマ</div><div lang="en">${escapeHtml(task.essay_topic)}</div></div>
+      <div class="task-essay-text" lang="en">${escapeHtml(getEssayText(task))}</div>
+    </div>
   </div>`;
 }
 
@@ -461,6 +477,7 @@ const taskIntro = {
     data.task_label = selectedTask.task_label;
     data.condition = selectedTask.condition;
     data.essay_id = selectedTask.essay_id;
+    data.essay_topic = selectedTask.essay_topic;
     data.essay_text = getEssayText(selectedTask);
     data.viewed_at = new Date().toISOString();
     delete data.response;
@@ -499,11 +516,13 @@ const generation = {
     const isFirstTurn = turnIndex === 1;
 
     const essayText = getEssayText(selectedTask);
-    let apiInputText = `【学習者の文章】\n${essayText}\n\n上記の文章に対する初期フィードバック案を作成してください。`;
+    const essayTopic = selectedTask.essay_topic;
+    const essayInput = `【作文テーマ】\n${essayTopic}\n\n【学習者の文章（本文）】\n${essayText}`;
+    let apiInputText = `${essayInput}\n\n上記のテーマに対する作文本文について初期フィードバック案を作成してください。テーマ文自体は添削対象ではありません。`;
     let userPromptInTurn = null;
 
     if (!isFirstTurn) {
-      const historyLines = [`【学習者の文章】\n${essayText}`, "以下は、これまでのやり取りの履歴です。"];
+      const historyLines = [essayInput, "作文テーマは添削対象ではありません。以下は、これまでのやり取りの履歴です。"];
       for (let i = 0; i < pastGenerations.length; i++) {
         historyLines.push(`【AIの回答（${i + 1}回目）】\n${pastGenerations[i].ai_feedback}`);
         if (pastReviews[i] && pastReviews[i].followup_prompt) {
@@ -524,6 +543,7 @@ const generation = {
       task_label: selectedTask.task_label,
       condition: selectedTask.condition,
       essay_id: selectedTask.essay_id,
+      essay_topic: essayTopic,
       essay_text: essayText,
       turn_index: turnIndex,
       user_prompt: userPromptInTurn,
@@ -715,6 +735,7 @@ const reviewAndRefine = {
     data.task_label = selectedTask.task_label;
     data.condition = selectedTask.condition;
     data.essay_id = selectedTask.essay_id;
+    data.essay_topic = selectedTask.essay_topic;
     data.essay_text = getEssayText(selectedTask);
     data.attempt_uid = currentAttemptUid;
     data.turn_index = generations.length;
@@ -838,6 +859,7 @@ const teacherOnlyFeedback = {
     data.task_label = selectedTask.task_label;
     data.condition = selectedTask.condition;
     data.essay_id = selectedTask.essay_id;
+    data.essay_topic = selectedTask.essay_topic;
     data.essay_text = getEssayText(selectedTask);
     data.teacher_final_feedback = teacherFinalDraft.trim();
     data.initial_ai_output = null;
