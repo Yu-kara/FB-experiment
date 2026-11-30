@@ -131,15 +131,11 @@ jsPsychの各試行は `feedback_phase` で識別できます（例：`consent`�
 | 項目 | 内容 |
 | --- | --- |
 | `teacher_final_feedback` | **教師が完成させた最終FB（研究上の最終成果物）** |
-| `initial_ai_output` | AIの初期FB |
-| `interaction_history_json` | AI応答、教師の追質問、操作・時間情報を含む構造化対話ログ |
-| `interaction_history_text` | 対話ログの可読テキスト |
-| `total_turns` / `followup_count` | 対話量の指標（単独条件は0） |
 | `task_started_at` / `task_completed_at` / `task_duration_ms` | 両条件で記録する経過時間（協働条件はAIの応答待ちを含む） |
-| `essay_id` / `essay_topic` / `essay_text` | 対象作文ID・テーマ・本文 |
+| `essay_id` | 対象作文ID（テーマ・本文は task_intro に記録） |
 | `participant_id` / `attempt_uid` | 教師・試行識別 |
 
-協働条件の各 `generation` レコードには、AI応答、API入力、モデル設定なども記録されます。教師単独条件ではAI生成は行わず、`initial_ai_output` は `null`、対話履歴は空配列です。**AIの最後の応答は教師の最終FBとしては扱いません。** 対話ログで確認可能です。
+協働条件の各 `generation` レコードには、AI応答、API入力、モデル設定なども記録されます。教師単独条件ではAI生成は行いません。初期AI出力・対話履歴・ターン数は分析時に generation / review を attempt_uid と turn_index で結合して復元します。**AIの最後の応答は教師の最終FBとしては扱いません。** 対話ログで確認可能です。
 
 これらはコード上の保存フィールドの説明です。Cognition.runでの実際のデータ出力・エクスポートについては本番テストで検証してください。
 
@@ -165,24 +161,16 @@ B1・B2は選択肢ごとの度数と当該質問の有効回答者を分母と�
 
 | 項目 | 内容 |
 | --- | --- |
-| `questionnaire_version` / `cefr_mapping_version` | 質問項目・換算基準の版 |
-| `a1_grammar` / `a2_vocabulary` / `a3_spelling` / `a4_content` / `a5_organization` / `a6_overall` | Aの各項目、1～8またはnull |
-| `a*_change` | Aの各項目を−3.5～+3.5へ再符号化（元回答−4.5）、欠損はnull |
-| `b1_reduced_reasons` / `b2_increased_reasons` | 選択肢IDの配列（明示的な「要因なし」は ["none"]）、未回答はnull |
-| `b1_reduced_reasons_*` / `b2_increased_reasons_*` | 選択肢別フラグ：選択1、非選択0、質問未回答はnull |
-| `*_status` | A・B1・B2の answered / unanswered |
-| `b3_comment` | 任意の補足自由記述 |
-| `c1_feedback_experience` / `c2_ai_experience` | 1=0回、2=1～2回、3=3～5回、4=6～10回、5=11回以上、unknown=不明・回答しない |
-| `qualification_types` / `qualification_answers` | 資格種別・回答原値 |
-| `cefr_level` / `cefr_sources` / `cefr_candidates` | CEFR相当ラベル、採用根拠、換算候補 |
-| `toeic_combined_score` | 文科省方式のTOEIC合算スコア（L&R + 2.5 × S&W、両方がある場合） |
-| `questionnaire_duration_ms` | 回答時間（Surveyのrt） |
+| `questionnaire_version` | 質問紙の版 |
 | `questionnaire_preview` | プレビューかどうか |
-| `response` | Surveyの元回答 |
+| `response` | Surveyの元回答（A・B・C・資格詳細を含むJSON） |
+| `rt` | アンケート回答時間（ms） |
+
+v6以降は回答原値を展開せず保存し、CEFR換算・再符号化・選択肢別フラグは `analysis/preprocess.R` と `analysis/cefr_mapping.R` で実施する。旧v4/v5のCSVも response が保持されていれば同じ処理を適用できる。試行単位の生データは変更しない。
 
 ### CEFRラベリング
 
-属性記述のみを目的とし、自己評価は求めません。文部科学省（2018）「各資格・検定試験とCEFRとの対照表」（平成30年3月）を原則に、資格・4技能総合スコアから決定論的に換算します。公表後に導入・変更された形式は実施団体の公式基準で補完します。複数の換算可能な資格がある場合は最高のCEFR相当レベルを採用し、採用根拠・候補・原回答・換算基準版を保存します。換算不能な回答や資格なしはUnknownとします。英検の合格級のみ、TOEIC L&Rのみでは4技能総合レベルを付与しません。取得時期は限定しないため、現在の英語力の実測値ではありません。
+属性記述のみを目的とし、自己評価は求めません。文部科学省（2018）「各資格・検定試験とCEFRとの対照表」（平成30年3月）を原則に、資格・4技能総合スコアから決定論的に換算します。公表後に導入・変更された形式は実施団体の公式基準で補完します。複数の換算可能な資格がある場合は最高のCEFR相当レベルを採用し、採用根拠・候補・原回答・換算基準版を分析時に出力します。換算不能な回答や資格なしはUnknownとします。英検の合格級のみ、TOEIC L&Rのみでは4技能総合レベルを付与しません。取得時期は限定しないため、現在の英語力の実測値ではありません。
 
 #### 換算下限（スコアがない区分は判定しない）
 
@@ -210,7 +198,7 @@ GTECはCore（上限840）、Basic（1080）、Advanced（1280）、CBT（1400�
 - [ベネッセ：2023年4月以降のGTEC閾値改定](https://www.benesse.co.jp/gtec/fs/cuet/news/pdf/gtec20220823_01.pdf)
 - [ベネッセ：GTEC現行対照表](https://www.benesse.co.jp/gtec/fs/voice/question.html)
 
-質問内容や換算ルールを変更する場合は `questionnaire.js` の版も更新してください。アンケートの内容・収集項目を変更した場合は同意文の更新も検討してください。今回の変更は既存同意文の英語資格・検定試験の取得級・スコアという収集範囲内です。
+質問内容を変更する場合は `questionnaire.js` の版を、換算ルールを変更する場合は `analysis/cefr_mapping.R` の版を更新してください。アンケートの内容・収集項目を変更した場合は同意文の更新も検討してください。今回の変更は既存同意文の英語資格・検定試験の取得級・スコアという収集範囲内です。
 
 ## 動作確認チェックリスト
 
@@ -242,3 +230,7 @@ GTECはCore（上限840）、Basic（1080）、Advanced（1280）、CBT（1400�
 ## 研究データの取り扱い
 
 参加者IDは氏名やメールアドレスではなく、研究用の識別コードを使用してください。対応表が必要な場合は実験データと分けて安全に管理してください。研究データに個人情報やAPIキーを含めないよう注意してください。
+
+## Rによる前処理
+
+リポジトリのルートで `Rscript analysis/preprocess.R <入力CSV> <出力ディレクトリ>` を実行する。初回は R で `install.packages(c('readr','dplyr','tidyr','jsonlite'))` を実行する。参加者のCSV・出力はGitHubに登録しない。詳細は analysis/README.md を参照。
