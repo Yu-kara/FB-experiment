@@ -6,6 +6,9 @@
 Rscript analysis/preprocess.R "C:/private/raw.csv" "C:/private/analysis-output"
 ```
 元CSVは読み取りのみ。出力先はリポジトリの外を指定し、参加者のデータや採点結果をGitHubに登録しない。
+- ai_dialogue.csv: AIとの対話だけ。1行につき1ターンのAI回答と、その回答の後に教師が送信した追質問。
+- feedback_times.csv: 1人1行。教師単独とAI協働のFB作成時間を秒で収録。
+- fb_target_scores.csv: 1課題1行。T01〜T13に手動で1（正答）、0（誤答）を入力する。空欄は未採点。既存ファイルは再実行時に上書きしない。採点対象の最終FBは tasks.csv で実施ID（attempt_uid）を照合する。
 - tasks.csv: 完了課題と最終FB、作文、時間
 - ai_turns.csv: 対話ターン単位の履歴
 - questionnaire.csv: JASP・Excel用の1人1行の回答表。A1〜A6は元評定（1〜8）、B1/B2は選択肢ごとに1=選択、0=非選択、空欄=欠損。B3の自由記述とCの属性回答も収録。
