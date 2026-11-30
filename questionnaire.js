@@ -1,9 +1,7 @@
-// Cognition.run External JS. 質問文・回答尺度・CEFR換算はこのファイルで管理します。
-// 換算は研究上の属性ラベルであり、現在の能力の実測ではありません。詳細・出典は README.md。
+// Cognition.run External JS. 質問文・回答尺度のみ管理。分析は analysis/ に分離。
 (function install(root) {
   "use strict";
-  const VERSION="2026-11-30-v5", MAPPING_VERSION="mext-2018-2026-v2";
-  const levels=["A1","A2","B1","B2","C1","C2"];
+  const VERSION="2026-11-30-v6";
   const choices=(labels)=>labels.map((text,i)=>({value:i+1,text}));
   const experience=choices(["全くない","1～2回","3～5回","6～10回","11回以上"]).concat({value:"unknown",text:"覚えていない・回答しない"});
   const aItems=[
@@ -34,10 +32,6 @@
   ];
   const rating=(name,title)=>({type:"rating",name,title,rateMin:1,rateMax:8,rateStep:1,rateValues:[1,2,3,4,5,6,7,8],displayMode:"buttons",minRateDescription:"負担が小さくなった",maxRateDescription:"負担が大きくなった",rateDescriptionLocation:"top",isRequired:true,requiredErrorText:"回答を選択してください。"});
   const reasonQuestion=(name,title,items,noneText)=>({type:"checkbox",name,title,choices:items,showNoneItem:true,noneText,showSelectAllItem:false,isRequired:true,requiredErrorText:"少なくとも1つ選択してください。" });
-  // MEXT 2018, with official updates for newer formats. Bounds are CEFR reporting limits.
-  const eiken={grade1:[2304,3299],pre1:[1980,2599],grade2:[1728,2299],pre2plus:[1550,1949],pre2:[1400,1949],grade3:[1400,1699]};
-  const cambridge={key:[100,150],preliminary:[120,170],first:[140,190],advanced:[160,210],proficiency:[180,230]};
-  const gtecMax={core:840,basic:1080,advanced:1280,cbt:1400};
   const qualificationChoices=[
     {value:"eiken",text:"英検（実用英語技能検定）"},
     {value:"toefl_old",text:"TOEFL iBT（0～120点：旧尺度）"},
@@ -89,68 +83,16 @@
       ]}
     ]
   });
-  const numeric=(v,min,max,step)=>{if(v===null||v===undefined||String(v).trim()==="")return null;const n=Number(v);return Number.isFinite(n)&&n>=min&&n<=max&&Math.abs((n-min)/step-Math.round((n-min)/step))<1e-7?n:null;};
-  const cutoff=(n,thresholds,labels=levels)=>{if(n===null)return null;let out=null;thresholds.forEach((t,i)=>{if(n>=t)out=labels[i];});return out;};
-  function mapQualifications(r) {
-    const selected=Array.isArray(r.qualification_types)?r.qualification_types:[];
-    const candidates=[];
-    function add(source,level){if(level)candidates.push({source,level});}
-    const bounded=(n,bounds,cuts,labels=levels)=>n===null||!bounds||n<bounds[0]?null:cutoff(Math.min(n,bounds[1]),cuts,labels);
-    if(selected.includes("eiken"))add("eiken_cse",bounded(numeric(r.eiken_cse,0,3400,1),eiken[r.eiken_grade],[1400,1700,1950,2300,2600]));
-    if(selected.includes("toefl_old"))add("toefl_old",cutoff(numeric(r.toefl_old_score,0,120,1),[42,72,95],["B1","B2","C1"]));
-    if(selected.includes("toefl_new"))add("toefl_new",cutoff(numeric(r.toefl_new_score,1,6,0.5),[1,2,3,4,5,6]));
-    if(selected.includes("ielts"))add("ielts",cutoff(numeric(r.ielts_score,0,9,0.5),[4,5.5,7,8.5],["B1","B2","C1","C2"]));
-    if(selected.includes("teap"))add("teap",cutoff(numeric(r.teap_score,80,400,1),[135,225,309,375],["A2","B1","B2","C1"]));
-    if(selected.includes("teap_cbt"))add("teap_cbt",cutoff(numeric(r.teap_cbt_score,0,800,5),[235,420,600,800],["A2","B1","B2","C1"]));
-    let toeicCombined=null;
-    if(selected.includes("toeic")){
-      const lr=numeric(r.toeic_lr_total,10,990,5),sw=numeric(r.toeic_sw_total,0,400,10);
-      if(lr!==null&&sw!==null){
-        toeicCombined=lr+2.5*sw;
-        add("toeic_mext_combined",cutoff(toeicCombined,[320,625,1150,1560,1845]));
-      }
-    }
-    if(selected.includes("cambridge"))add("cambridge",bounded(numeric(r.cambridge_score,0,230,1),cambridge[r.cambridge_type],[100,120,140,160,180,200]));
-    if(selected.includes("gtec")&&Object.hasOwn(gtecMax,r.gtec_type)){
-      const n=numeric(r.gtec_score,0,gtecMax[r.gtec_type],1);
-      const old=cutoff(n,[270,690,960,1190,1350]);
-      const current=cutoff(n,[260,680,930,1180,1350]);
-      // If date is unknown, classify only when both versions agree.
-      add("gtec",r.gtec_era==="old"?old:r.gtec_era==="new"?current:old===current?old:null);
-    }
-    const eligible=candidates;
-    const rank=Math.max(-1,...eligible.map(c=>levels.indexOf(c.level)));
-    const best=eligible.filter(c=>levels.indexOf(c.level)===rank);
-    return {cefr_level:rank<0?"Unknown":levels[rank],cefr_sources:best.map(c=>c.source),cefr_candidates:candidates,toeic_combined_score:toeicCombined};
-  }
   function buildTrial({surveyPlugin,getContext}){
     return {
       type:surveyPlugin,min_width:"0px",
-      data:{feedback_phase:"workload_questionnaire",questionnaire_version:VERSION,cefr_mapping_version:MAPPING_VERSION},
+      data:{feedback_phase:"workload_questionnaire",questionnaire_version:VERSION},
       survey_json:surveyJson(),
       on_finish(data){
-        const raw=data.response&&typeof data.response==="object"?data.response:{};
-        Object.assign(data,getContext(),mapQualifications(raw));
-        for(const [name] of aItems){
-          const n=numeric(raw[name],1,8,1);
-          data[name]=n;data[name+"_status"]=n===null?"unanswered":"answered";
-          data[name+"_change"]=n===null?null:n-4.5;
-        }
-        for(const [name,items] of [["b1_reduced_reasons",reducedReasons],["b2_increased_reasons",increasedReasons]]){
-          const selected=Array.isArray(raw[name])?raw[name]:[];
-          const valid=items.map(x=>x.value);
-          const none=selected.includes("none");
-          const answered=selected.length>0&&selected.every(x=>x==="none"||valid.includes(x))&&!(none&&selected.length!==1);
-          data[name]=answered?[...new Set(selected)]:null;
-          data[name+"_status"]=answered?"answered":"unanswered";
-          for(const key of [...valid,"none"])data[name+"_"+key]=answered?Number(selected.includes(key)):null;
-        }
-        for(const name of ["b3_comment","c1_feedback_experience","c2_ai_experience"])data[name]=raw[name]??null;
-        data.qualification_types=Array.isArray(raw.qualification_types)?raw.qualification_types:[];
-        data.qualification_answers=Object.fromEntries(Object.entries(raw).filter(([k])=>k==="qualification_types"||/^(eiken_|toefl_|ielts_|teap_|toeic_|gtec_|cambridge_|other_qualification)/.test(k)));
-        data.questionnaire_duration_ms=typeof data.rt==="number"?data.rt:null;
+        // Surveyが保存する response と rt はそのまま保持する。
+        Object.assign(data,getContext());
       }
     };
   }
-  root.FB_QUESTIONNAIRE={version:VERSION,mappingVersion:MAPPING_VERSION,buildTrial,mapQualifications};
+  root.FB_QUESTIONNAIRE={version:VERSION,buildTrial};
 })(window);
