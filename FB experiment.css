@@ -522,18 +522,44 @@
   .chat-btn-finish:hover { background: #f0fdfa; }
   .chat-input-error { color: #dc2626; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.3rem; display: none; }
 
-  /* 教師単独条件：左に作文、右に最終FB。協働条件には適用しない。 */
+  /* 教師単独条件：明示的なグリッドで左右の高さと幅を揃える。 */
+  .split-workspace.teacher-only-workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+  }
   .teacher-only-workspace > .workspace-left,
   .teacher-only-workspace > .workspace-right {
-    flex: 1 1 0;
+    width: 100%;
     max-width: none;
     min-width: 0;
+    min-height: 0;
+    height: 100%;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
   }
-  .teacher-only-workspace > .workspace-left > .task-essay-box {
-    flex: 1 1 auto;
+  .teacher-only-workspace .workspace-left .task-essay-box {
+    flex: 1 1 0%;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    min-height: 0;
+    align-self: stretch;
+    margin: 0;
+    text-align: left;
   }
-  .teacher-only-workspace > .workspace-right > .teacher-final-box {
-    flex: 1 1 auto;
+  .teacher-only-workspace .task-essay-content {
+    flex: 1 1 0%;
+    min-height: 0;
+    width: 100%;
+    overflow-y: auto;
+  }
+  .teacher-only-workspace .workspace-right .teacher-final-box {
+    flex: 1 1 0%;
+    width: 100%;
+    min-height: 0;
   }
   .teacher-only-workspace .teacher-only-notice {
     flex: 0 0 auto;
@@ -557,9 +583,11 @@
     .workspace-left, .workspace-right { flex: 1 1 100%; max-width: 100%; width: 100%; height: auto; }
     .task-essay-box { flex: none; min-height: 220px; }
     .teacher-final-box { flex: none; min-height: 300px; }
+    .split-workspace.teacher-only-workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; height: auto; }
     .teacher-only-workspace > .workspace-left,
-    .teacher-only-workspace > .workspace-right { flex: none; width: 100%; max-width: 100%; height: auto; }
-    .teacher-only-workspace > .workspace-left > .task-essay-box { flex: none; }
-    .teacher-only-workspace > .workspace-right > .teacher-final-box { flex: none; min-height: 380px; }
+    .teacher-only-workspace > .workspace-right { width: 100%; max-width: 100%; height: auto; }
+    .teacher-only-workspace .workspace-left .task-essay-box { flex: none; height: auto; min-height: 220px; }
+    .teacher-only-workspace .task-essay-content { flex: none; overflow-y: visible; }
+    .teacher-only-workspace .workspace-right .teacher-final-box { flex: none; min-height: 380px; }
     .chat-thread-container { height: 340px; }
   }
