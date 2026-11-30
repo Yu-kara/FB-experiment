@@ -4,7 +4,7 @@ Cognition.run 上で実施する、**教師単独FBとAI・教師協働FB**を�
 
 両条件で最終FBを作成するのは**教師**です。教師単独条件ではAIを使用せず、協働条件ではAIの初期FBと追質問への応答を参考にします。協働時の対話ログも保存します。
 
-> **現状：実験準備中。** 2種類の課題作文は未登録（`essay_text: null`）です。`consent.js`の研究者情報も未入力です。Cognition.run でのExternal JSの読込・同意画面表示・API通信・データ保存の本番検証は未実施です。
+> **現状：実験準備中。** 2種類の課題作文は登録済みです（作文1=A、作文2=B）。`consent.js`の研究者情報も未入力です。Cognition.run でのExternal JSの読込・同意画面表示・API通信・データ保存の本番検証は未実施です。
 
 ## 実験フロー
 
@@ -69,22 +69,15 @@ flowchart TD
 3. `survey`、`html-button-response`、`call-function` の各jsPsychプラグインを有効にします。
 4. **`consent.js` と `questionnaire.js` をExternal JSに登録**します。プレビューモードでも必須です。GitHubで編集した場合はCognition.run側へ再登録してください。
 5. 本番用には暗号化APIキーの`encrypted-api-key.js`も**External JS**に登録します。平文のAPIキーや認証用パスワードをリポジトリにコミットしないでください。
-6. `ESSAYS`に作文2本を登録し、`consent.js`に研究実施者・所属・指導教員・連絡先を記入したうえで動作確認します。
+6. 登録済みの作文2本を確認し、`consent.js`に研究実施者・所属・指導教員・連絡先を記入したうえで動作確認します。
 
 JavaScriptはSurveyプラグインのCSSと `jspsych-openai-utils` を外部から読み込みます。共通ライブラリはコードに記載された特定コミットに固定されています。
 
 ### 課題作文の設定
 
-`FB experiment.js` 冒頭の作文定義 `ESSAYS` は次の構造です。条件と作文の組み合わせはコード側で自動生成されます。
+共通テーマは **Does advertising have too much influence on the way people spend money?** です。
 
-```javascript
-const ESSAYS = [
-  { essay_id: "essay_1", task_label: "作文1", essay_text: null },
-  { essay_id: "essay_2", task_label: "作文2", essay_text: null }
-];
-```
-
-`ESSAYS` の `essay_text: null` を、研究者が作成した各作文の文字列に置き換えてください。改行を含む作文はJavaScriptのテンプレート文字列（バッククォート）で表せます。**未設定の課題は本番モードでは開始できません。**
+`FB experiment.js` の `ESSAY_TOPIC` と `ESSAYS` に研究用の作文A・Bを登録済みです。作文1（`essay_1`）はA、作文2（`essay_2`）はBです。意図的な誤字・文法上の誤りおよび段落区切りを維持しています。テーマは `essay_topic`、本文は `essay_text` として独立して表示・保存し、AIにも区別して送信します。テーマ文自体は添削対象外です。
 
 作文のエラー数・種類等は研究計画に従って統制します。正解となる誤り一覧（位置、分類、想定訂正）は、実験用テキストとは別に管理することを推奨します。
 
@@ -111,7 +104,7 @@ const SETTINGS = {
 
 教師単独条件ではAI対話欄の代わりに「AIを使用しない」旨の説明を表示します。教師は作文を見て最終FBを執筆します。協働条件ではAIとの対話と並行して最終FBを執筆できます。AIに追加質問した後も入力中の最終FB草稿は保持されます。**最終FBが空欄の場合は課題を終了できません。** AIの出力が最終FB欄に自動的に転記されることはありません。
 
-**現在のGitHub上のコードは動作確認のため `PREVIEW_MODE = true` に設定しています。** プレビューでも研究説明・同意画面を表示しますが、API認証・AI共通ライブラリ読み込みを行わず、ダミー作文とダミー応答を使います。**本番運用前に必ず `PREVIEW_MODE = false` に戻してください。** 本番では課題作文の設定、Cognition.runのExternal JS/CSS登録、API通信検証が必要です。
+**現在のGitHub上のコードは動作確認のため `PREVIEW_MODE = true` に設定しています。** プレビューでも研究説明・同意画面を表示しますが、API認証・AI共通ライブラリ読み込みを行わず、登録済みの作文とダミー応答を使います。**本番運用前に必ず `PREVIEW_MODE = false` に戻してください。** 本番では課題作文の設定、Cognition.runのExternal JS/CSS登録、API通信検証が必要です。
 
 ## 識別子と保存データ
 
@@ -141,7 +134,7 @@ jsPsychの各試行は `feedback_phase` で識別できます（例：`consent`�
 | `interaction_history_text` | 対話ログの可読テキスト |
 | `total_turns` / `followup_count` | 対話量の指標（単独条件は0） |
 | `task_started_at` / `task_completed_at` / `task_duration_ms` | 両条件で記録する経過時間（協働条件はAIの応答待ちを含む） |
-| `essay_id` / `essay_text` | 対象作文 |
+| `essay_id` / `essay_topic` / `essay_text` | 対象作文ID・テーマ・本文 |
 | `participant_id` / `attempt_uid` | 教師・試行識別 |
 
 協働条件の各 `generation` レコードには、AI応答、API入力、モデル設定なども記録されます。教師単独条件ではAI生成は行わず、`initial_ai_output` は `null`、対話履歴は空配列です。**AIの最後の応答は教師の最終FBとしては扱いません。** 対話ログで確認可能です。
