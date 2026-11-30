@@ -543,8 +543,6 @@ const generation = {
       task_label: selectedTask.task_label,
       condition: selectedTask.condition,
       essay_id: selectedTask.essay_id,
-      essay_topic: essayTopic,
-      essay_text: essayText,
       turn_index: turnIndex,
       user_prompt: userPromptInTurn,
       system_prompt: SYSTEM_PROMPT,
@@ -723,8 +721,6 @@ const reviewAndRefine = {
   },
   on_finish: data => {
     const generations = jsPsych.data.get().filter({ feedback_phase: "generation", attempt_id: currentAttemptId }).values();
-    const pastReviews = jsPsych.data.get().filter({ feedback_phase: "review", attempt_id: currentAttemptId }).values();
-    const currentGen = generations[generations.length - 1];
     const action = pendingReviewAction || "finish";
     const followupPrompt = action === "refine" ? pendingFollowupText : null;
 
@@ -735,11 +731,8 @@ const reviewAndRefine = {
     data.task_label = selectedTask.task_label;
     data.condition = selectedTask.condition;
     data.essay_id = selectedTask.essay_id;
-    data.essay_topic = selectedTask.essay_topic;
-    data.essay_text = getEssayText(selectedTask);
     data.attempt_uid = currentAttemptUid;
     data.turn_index = generations.length;
-    data.ai_feedback_reviewed = currentGen.ai_feedback;
     data.action = action;
     data.followup_prompt = followupPrompt;
     data.reviewed_at = new Date().toISOString();
@@ -748,40 +741,11 @@ const reviewAndRefine = {
       completedTaskIds.add(selectedTask.task_id);
       completedTaskOrders.set(selectedTask.task_id, currentTaskOrder);
 
-      const allReviews = [...pastReviews, { action, followup_prompt: null, rt: data.rt }];
-      const structuredHistory = generations.map((gen, idx) => {
-        const rev = allReviews[idx] || {};
-        return {
-          turn: gen.turn_index,
-          user_prompt: gen.user_prompt || "（初回生成依頼：初期FB）",
-          ai_feedback: gen.ai_feedback,
-          action: rev.action || null,
-          followup_prompt: rev.followup_prompt || null,
-          generation_rt_ms: gen.rt,
-          review_rt_ms: rev.rt || null
-        };
-      });
-
-      const readableHistory = structuredHistory.map(item => {
-        const lines = [
-          `=== ターン ${item.turn} ===`,
-          `[教員の指示] ${item.user_prompt}`,
-          `[AIの応答]\n${item.ai_feedback}`
-        ];
-        if (item.followup_prompt) lines.push(`[教員の追質問] ${item.followup_prompt}`);
-        return lines.join("\n");
-      }).join("\n\n");
-
       data.task_completed = true;
-      data.total_turns = generations.length;
-      data.followup_count = generations.length - 1;
-      data.initial_ai_output = generations[0].ai_feedback;
       data.teacher_final_feedback = teacherFinalDraft.trim();
       data.task_started_at = taskStartedAt;
       data.task_completed_at = new Date().toISOString();
       data.task_duration_ms = taskStartedAt ? Date.parse(data.task_completed_at) - Date.parse(taskStartedAt) : null;
-      data.interaction_history_json = JSON.stringify(structuredHistory);
-      data.interaction_history_text = readableHistory;
       teacherFinalDraft = "";
     }
 
@@ -859,14 +823,7 @@ const teacherOnlyFeedback = {
     data.task_label = selectedTask.task_label;
     data.condition = selectedTask.condition;
     data.essay_id = selectedTask.essay_id;
-    data.essay_topic = selectedTask.essay_topic;
-    data.essay_text = getEssayText(selectedTask);
     data.teacher_final_feedback = teacherFinalDraft.trim();
-    data.initial_ai_output = null;
-    data.interaction_history_json = "[]";
-    data.interaction_history_text = "";
-    data.total_turns = 0;
-    data.followup_count = 0;
     data.task_completed = true;
     data.task_started_at = taskStartedAt;
     data.task_completed_at = completedAt;
@@ -948,7 +905,7 @@ const taskMenuLoop = {
 };
 
 // 8. 両課題の完了後に1回だけアンケートを実施する。
-// 質問項目・採点・CEFR換算は External JS (questionnaire.js) で管理する。
+// 質問項目は External JS (questionnaire.js)、派生変数は analysis/ のRで管理する。
 function questionnaireContext() {
   const rows = jsPsych.data.get().filter({ task_completed: true }).values();
   const context = { participant_id: participantId, questionnaire_preview: PREVIEW_MODE };
