@@ -8,10 +8,7 @@ Rscript analysis/preprocess.R "C:/private/raw.csv" "C:/private/analysis-output"
 元CSVは読み取りのみ。出力先はリポジトリの外を指定し、参加者のデータや採点結果をGitHubに登録しない。
 - tasks.csv: 完了課題と最終FB、作文、時間
 - ai_turns.csv: 対話ターン単位の履歴
-- questionnaire.csv: responseの展開、再符号化、理由別ダミー、CEFR
-- questionnaire_ratings.csv: 参加者・項目ごとのA1〜A6の元回答（1〜8）
-- questionnaire_reasons.csv: 参加者・選択肢ごとのB1/B2の回答（1=選択、0=非選択、空欄=欠損）
-- questionnaire_comments.csv: B3の自由記述
+- questionnaire.csv: JASP・Excel用の1人1行の回答表。A1〜A6は元評定（1〜8）、B1/B2は選択肢ごとに1=選択、0=非選択、空欄=欠損。B3の自由記述とCの属性回答も収録。
 - participants.csv: 属性
 - participant_analysis.csv: 参加者単位の時間比較とアンケート
 - feedback_scoring.csv: 手動採点用の空欄（既存ファイルは上書きしない）
