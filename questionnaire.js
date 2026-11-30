@@ -2,7 +2,7 @@
 // 換算は研究上の属性ラベルであり、現在の能力の実測ではありません。詳細・出典は README.md。
 (function install(root) {
   "use strict";
-  const VERSION="2026-11-30-v4", MAPPING_VERSION="mext-2018-2026-v2";
+  const VERSION="2026-11-30-v5", MAPPING_VERSION="mext-2018-2026-v2";
   const levels=["A1","A2","B1","B2","C1","C2"];
   const choices=(labels)=>labels.map((text,i)=>({value:i+1,text}));
   const experience=choices(["全くない","1～2回","3～5回","6～10回","11回以上"]).concat({value:"unknown",text:"覚えていない・回答しない"});
@@ -32,8 +32,8 @@
     {value:"waiting",text:"AIの応答の待機"},
     {value:"other",text:"その他"}
   ];
-  const rating=(name,title)=>({type:"rating",name,title,rateMin:1,rateMax:8,rateStep:1,rateValues:[1,2,3,4,5,6,7,8],displayMode:"buttons",minRateDescription:"負担が小さくなった",maxRateDescription:"負担が大きくなった",rateDescriptionLocation:"top",isRequired:false});
-  const reasonQuestion=(name,title,items,noneText)=>({type:"checkbox",name,title,choices:items,showNoneItem:true,noneText,showSelectAllItem:false,isRequired:false});
+  const rating=(name,title)=>({type:"rating",name,title,rateMin:1,rateMax:8,rateStep:1,rateValues:[1,2,3,4,5,6,7,8],displayMode:"buttons",minRateDescription:"負担が小さくなった",maxRateDescription:"負担が大きくなった",rateDescriptionLocation:"top",isRequired:true,requiredErrorText:"回答を選択してください。"});
+  const reasonQuestion=(name,title,items,noneText)=>({type:"checkbox",name,title,choices:items,showNoneItem:true,noneText,showSelectAllItem:false,isRequired:true,requiredErrorText:"少なくとも1つ選択してください。" });
   // MEXT 2018, with official updates for newer formats. Bounds are CEFR reporting limits.
   const eiken={grade1:[2304,3299],pre1:[1980,2599],grade2:[1728,2299],pre2plus:[1550,1949],pre2:[1400,1949],grade3:[1400,1699]};
   const cambridge={key:[100,150],preliminary:[120,170],first:[140,190],advanced:[160,210],proficiency:[180,230]};
@@ -51,14 +51,14 @@
     {value:"other",text:"その他の英語資格・検定"}
   ];
   const visible=(v)=>"{qualification_types} contains '"+v+"'";
-  const radio=(name,title,items)=>({type:"radiogroup",name,title,choices:items});
+  const radio=(name,title,items)=>({type:"radiogroup",name,title,choices:items,isRequired:true,requiredErrorText:"回答を選択してください。"});
   const select=(name,title,items,kind)=>({type:"dropdown",name,title,choices:items,visibleIf:visible(kind)});
   const number=(name,title,min,max,step,kind)=>({type:"text",name,title,inputType:"number",min,max,step,visibleIf:visible(kind),validators:[{type:"numeric",minValue:min,maxValue:max}]});
   const range=(min,max,step)=>Array.from({length:Math.round((max-min)/step)+1},(_,i)=>min+i*step);
   const surveyJson=()=>({
     title:"フィードバック作成に関するアンケート",
-    description:"2つの課題でのご経験についてお答えください。回答は任意です。氏名、勤務先など、個人が特定される情報は入力しないでください。",
-    showQuestionNumbers:"off",showCompletedPage:false,completeText:"回答を終了する",
+    description:"2つの課題でのご経験についてお答えください。基本の選択式質問は必須です。B3の補足自由記述と資格の詳細（スコア等）は任意です。必須項目に回答すると次のセクションへ進めます。回答を続けたくない場合は、いつでも実験を中止できます。氏名、勤務先など、個人が特定される情報は入力しないでください。",
+    showQuestionNumbers:"off",checkErrorsMode:"onNextPage",requiredText:"*",showCompletedPage:false,completeText:"回答を終了する",
     pagePrevText:"戻る",pageNextText:"次へ",showProgressBar:"top",clearInvisibleValues:"onHidden",
     pages:[
       {name:"a",title:"A. フィードバック作成に伴う負担の変化",description:"今回の教師単独条件と比較して、AI協働条件での以下の作業の負担はどのように変化しましたか。",elements:aItems.map(([n,t],i)=>rating(n,"A"+(i+1)+". "+t))},
@@ -70,7 +70,7 @@
       {name:"c",title:"C. 参加者の基本情報",elements:[
         radio("c1_feedback_experience","C1. 今回の実験を除き、これまでに英語学習者の英作文に対するフィードバックを作成した経験はどの程度ありますか。（教育実習・教職課程の演習等を含む。回数は概算で構いません。）",experience),
         radio("c2_ai_experience","C2. 今回の実験を除き、これまでに英作文に対するフィードバックの作成に生成AIを使用した経験はどの程度ありますか。（回数は概算で構いません。）",experience),
-        {type:"checkbox",name:"qualification_types",title:"C3. 保有している英語資格・検定試験をすべて選択してください。過去に取得した資格も含みます。",choices:qualificationChoices,showNoneItem:true,noneText:"保有していない",showSelectAllItem:false},
+        {type:"checkbox",name:"qualification_types",title:"C3. 保有している英語資格・検定試験をすべて選択してください。過去に取得した資格も含みます。",choices:qualificationChoices,showNoneItem:true,noneText:"保有していない",showSelectAllItem:false,isRequired:true,requiredErrorText:"該当する資格、または「保有していない」を選択してください。"},
         select("eiken_grade","英検：入力する4技能総合CSEスコアに対応する受験級（合否不問）",[{value:"grade1",text:"1級"},{value:"pre1",text:"準1級"},{value:"grade2",text:"2級"},{value:"pre2plus",text:"準2級プラス"},{value:"pre2",text:"準2級"},{value:"grade3",text:"3級"},{value:"other",text:"4級・5級・不明"}],"eiken"),
         number("eiken_cse","英検：上記の受験級の4技能総合CSEスコア（不明の場合は空欄）",0,3400,1,"eiken"),
         number("toefl_old_score","TOEFL iBT：旧尺度の総合スコア（0～120点）",0,120,1,"toefl_old"),
