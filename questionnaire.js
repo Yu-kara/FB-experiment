@@ -1,7 +1,7 @@
 // Cognition.run External JS. 質問文・回答尺度のみ管理。分析は analysis/ に分離。
 (function install(root) {
   "use strict";
-  const VERSION="2026-11-30-v6";
+  const VERSION="2026-12-03-v7";
   const choices=(labels)=>labels.map((text,i)=>({value:i+1,text}));
   const experience=choices(["全くない","1～2回","3～5回","6～10回","11回以上"]).concat({value:"unknown",text:"覚えていない・回答しない"});
   const aItems=[
@@ -30,7 +30,7 @@
     {value:"waiting",text:"AIの応答の待機"},
     {value:"other",text:"その他"}
   ];
-  const rating=(name,title)=>({type:"rating",name,title,rateMin:1,rateMax:8,rateStep:1,rateValues:[1,2,3,4,5,6,7,8],displayMode:"buttons",minRateDescription:"負担が小さくなった",maxRateDescription:"負担が大きくなった",rateDescriptionLocation:"top",isRequired:true,requiredErrorText:"回答を選択してください。"});
+  const rating=(name,title)=>({type:"rating",name,title,rateMin:1,rateMax:6,rateStep:1,rateValues:[1,2,3,4,5,6],displayMode:"buttons",minRateDescription:"負担が小さくなった",maxRateDescription:"負担が大きくなった",rateDescriptionLocation:"top",isRequired:true,requiredErrorText:"回答を選択してください。"});
   const reasonQuestion=(name,title,items,noneText)=>({type:"checkbox",name,title,choices:items,showNoneItem:true,noneText,showSelectAllItem:false,isRequired:true,requiredErrorText:"少なくとも1つ選択してください。" });
   const qualificationChoices=[
     {value:"eiken",text:"英検（実用英語技能検定）"},
