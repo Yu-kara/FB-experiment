@@ -520,6 +520,75 @@
   .chat-hint-text { font-size: 0.78rem; color: #64748b; }
   .chat-btn-finish { background: #ffffff; color: #0f766e; border: 2px solid #0f766e; border-radius: 8px; padding: 0.42rem 1.1rem; font-size: 0.9rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
   .chat-btn-finish:hover { background: #f0fdfa; }
+
+  .chat-btn-finish:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  /* 最終FB提出時の確認画面。「はい／いいえ」を明示する */
+  .fb-submit-confirm-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 100000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    background: rgba(15, 23, 42, 0.65);
+    box-sizing: border-box;
+  }
+  .fb-submit-confirm-dialog {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 30rem;
+    max-height: calc(100vh - 2rem);
+    overflow-y: auto;
+    padding: 1.5rem;
+    background: #fff;
+    border-radius: 12px;
+    box-shadow: 0 18px 45px rgba(0, 0, 0, 0.25);
+    color: #1e293b;
+    text-align: left;
+    line-height: 1.6;
+  }
+  .fb-submit-confirm-dialog h2 {
+    margin: 0 0 0.85rem;
+    color: #0f172a;
+    font-size: 1.15rem;
+    text-align: left;
+  }
+  .fb-submit-confirm-dialog p { margin: 0.5rem 0 0.9rem; }
+  .fb-submit-unsent-warning { color: #b45309; font-weight: 600; }
+  .fb-submit-confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 1.4rem;
+  }
+  .fb-submit-confirm-actions button {
+    min-width: 6rem;
+    padding: 0.6rem 1.1rem;
+    border-radius: 8px;
+    font-size: 0.95rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .fb-submit-confirm-no {
+    border: 1px solid #94a3b8;
+    background: #fff;
+    color: #334155;
+  }
+  .fb-submit-confirm-no:hover { background: #f1f5f9; }
+  .fb-submit-confirm-yes {
+    border: 1px solid #0f766e;
+    background: #0f766e;
+    color: #fff;
+  }
+  .fb-submit-confirm-yes:hover { background: #115e59; }
+  .fb-submit-confirm-actions button:focus-visible {
+    outline: 3px solid #f59e0b;
+    outline-offset: 2px;
+  }
+
   .chat-input-error { color: #dc2626; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.3rem; display: none; }
 
   /* 教師単独条件：明示的なグリッドで左右の高さと幅を揃える。 */
