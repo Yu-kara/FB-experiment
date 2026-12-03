@@ -60,6 +60,11 @@ previous_prompts <- rev %>%
 turns <- full_join(gen,rev,by=tk) %>% left_join(previous_prompts,by=tk) %>%
   mutate(user_prompt=coalesce(user_prompt,previous_prompt)) %>% select(-previous_prompt)
 save(turns,"ai_turns")
+dialogue <- turns %>%
+  transmute(across(all_of(ak)),turn=as.integer(turn_index),ai_reply=ai_feedback,
+    teacher_followup=if_else(action=="refine",followup_prompt,NA_character_)) %>%
+  arrange(participant_id,session_id,attempt_uid,turn)
+save(dialogue,"ai_dialogue")
 a_items <- c("a1_grammar","a2_vocabulary","a3_spelling","a4_content","a5_organization","a6_overall")
 reason_keys <- list(b1_reduced_reasons=c("error_detection","correction","explanation","verification","selection","composition","other","none"),b2_increased_reasons=c("reading","verification","inappropriate","selection","prompting","waiting","other","none"))
 parse_response <- function(x) {
@@ -74,7 +79,6 @@ expand <- function(x) {
   v <- list()
   for(k in a_items) {
     v[[k]] <- scalar_num(r[[k]],1,8)
-    v[[paste0(k,"_change")]] <- v[[k]]-4.5
   }
   for(k in names(reason_keys)) {
     vals <- unlist(r[[k]],use.names=FALSE)
@@ -95,9 +99,14 @@ q <- q %>% left_join(counts,by=keys) %>% mutate(
   collaborative_completed_attempt_count=coalesce(collaborative_completed_attempt_count,collaborative_count))
 expanded <- bind_rows(lapply(q$response,expand))
 questionnaire <- bind_cols(select(q,all_of(keys),questionnaire_version,rt,teacher_only_attempt_uid,collaborative_attempt_uid,teacher_only_completed_attempt_count,collaborative_completed_attempt_count),expanded)
-save(questionnaire,"questionnaire")
+questionnaire_columns <- c(keys,a_items,
+  unlist(lapply(names(reason_keys),function(item) paste(item,reason_keys[[item]],sep="_")),use.names=FALSE),
+  "b3_comment","c1_feedback_experience","c2_ai_experience","qualification_types")
+save(select(questionnaire,all_of(questionnaire_columns)),"questionnaire")
 save(select(questionnaire,all_of(keys),c1_feedback_experience,c2_ai_experience,qualification_types,starts_with("cefr_"),toeic_combined_score),"participants")
 wide <- tasks %>% select(all_of(keys),condition,essay_id,task_order,duration_seconds) %>% pivot_wider(names_from=condition,values_from=c(essay_id,task_order,duration_seconds))
+save(select(wide,all_of(keys),duration_seconds_teacher_only,duration_seconds_collaborative),
+  "feedback_times")
 wide <- mutate(wide,duration_difference=duration_seconds_collaborative-duration_seconds_teacher_only)
 save(left_join(wide,questionnaire,by=keys),"participant_analysis")
 # Scoring template: no automatic judgement of feedback. Never overwrite manual scores.
@@ -105,6 +114,13 @@ score <- select(tasks,all_of(ak),condition,essay_id,teacher_final_feedback)
 for(i in 1:13) score[[sprintf("T%02d",i)]] <- NA_integer_
 score$AP <- NA_integer_;score$FP <- NA_integer_
 if(!file.exists(file.path(out,"feedback_scoring.csv"))) save(score,"feedback_scoring") else message("Existing feedback_scoring.csv preserved; verify attempt IDs before using.")
+target_columns <- sprintf("T%02d",1:13)
+target_scores <- select(score,all_of(ak),condition,essay_id,all_of(target_columns))
+if(!file.exists(file.path(out,"fb_target_scores.csv"))) {
+  save(target_scores,"fb_target_scores")
+} else {
+  message("Existing fb_target_scores.csv preserved; verify attempt IDs before using.")
+}
 # Audit only allowlisted non-content fields; no IP, browser metadata, credentials, raw stimulus.
 save(select(raw,any_of(c(keys,"feedback_phase","trial_index","attempt_uid","condition","essay_id","task_order","task_completed","questionnaire_preview","api_error"))),"trial_audit")
 message("Preprocessing complete. Manual scoring and statistical analysis remain separate.")
