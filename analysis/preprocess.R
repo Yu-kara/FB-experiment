@@ -28,8 +28,12 @@ save(select(qall,any_of(c(keys,"questionnaire_preview","questionnaire_version","
 if(!nrow(q)) stop("No explicitly non-preview questionnaire records.")
 assert_unique(q,keys,"questionnaires")
 if(anyDuplicated(q$participant_id)) stop("Multiple sessions for a participant; resolve before analysis.")
-q <- filter(q,questionnaire_version %in% c("2026-11-30-v4","2026-11-30-v5","2026-11-30-v6"))
-if(!nrow(q)) stop("No supported questionnaire versions.")
+# Do not pool different response scales in a single analysis dataset.
+scale_by_version <- c("2026-11-30-v4"=8L,"2026-11-30-v5"=8L,"2026-11-30-v6"=8L,"2026-12-03-v7"=6L)
+q$rating_scale_max <- unname(scale_by_version[q$questionnaire_version])
+if(anyNA(q$rating_scale_max)) stop("Unsupported questionnaire version; inspect questionnaire_audit.csv.")
+if(n_distinct(q$rating_scale_max)!=1L) stop("Mixed 6- and 8-point scales; separate files by scale before analysis.")
+q$rating_scale_midpoint <- (1+q$rating_scale_max)/2
 if(any(is.na(q$teacher_only_attempt_uid)|is.na(q$collaborative_attempt_uid))) stop("Missing linked attempt ID.")
 # Use exact attempts referenced by questionnaire, never arbitrary latest rows.
 links <- bind_rows(
@@ -69,12 +73,12 @@ parse_response <- function(x) {
   r
 }
 scalar_text <- function(x) if(length(x)==1L&&is.atomic(x)) as.character(x) else NA_character_
-expand <- function(x) {
+expand <- function(x, scale_max) {
   r <- parse_response(x)
   v <- list()
   for(k in a_items) {
-    v[[k]] <- scalar_num(r[[k]],1,8)
-    v[[paste0(k,"_change")]] <- v[[k]]-4.5
+    v[[k]] <- scalar_num(r[[k]],1,scale_max)
+    v[[paste0(k,"_change")]] <- v[[k]]-(1+scale_max)/2
   }
   for(k in names(reason_keys)) {
     vals <- unlist(r[[k]],use.names=FALSE)
@@ -93,8 +97,8 @@ counts <- completed %>% group_by(across(all_of(keys))) %>% summarise(
 q <- q %>% left_join(counts,by=keys) %>% mutate(
   teacher_only_completed_attempt_count=coalesce(teacher_only_completed_attempt_count,teacher_only_count),
   collaborative_completed_attempt_count=coalesce(collaborative_completed_attempt_count,collaborative_count))
-expanded <- bind_rows(lapply(q$response,expand))
-questionnaire <- bind_cols(select(q,all_of(keys),questionnaire_version,rt,teacher_only_attempt_uid,collaborative_attempt_uid,teacher_only_completed_attempt_count,collaborative_completed_attempt_count),expanded)
+expanded <- bind_rows(Map(expand,q$response,q$rating_scale_max))
+questionnaire <- bind_cols(select(q,all_of(keys),questionnaire_version,rating_scale_max,rating_scale_midpoint,rt,teacher_only_attempt_uid,collaborative_attempt_uid,teacher_only_completed_attempt_count,collaborative_completed_attempt_count),expanded)
 save(questionnaire,"questionnaire")
 save(select(questionnaire,all_of(keys),c1_feedback_experience,c2_ai_experience,qualification_types,starts_with("cefr_"),toeic_combined_score),"participants")
 wide <- tasks %>% select(all_of(keys),condition,essay_id,task_order,duration_seconds) %>% pivot_wider(names_from=condition,values_from=c(essay_id,task_order,duration_seconds))
