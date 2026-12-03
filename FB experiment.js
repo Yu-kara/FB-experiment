@@ -62,8 +62,8 @@ const TASKS = CONDITIONS.flatMap(group => ESSAYS.map(essay => ({
 const REQUIRED_TASK_COUNT = CONDITIONS.length; // 一人につき各条件1課題、計2課題
 
 function isTaskSelectable(task) {
-  // 完了済みの同一組み合わせのみ再実施可能（別条件との作文重複を防止）
-  if (completedTaskIds.has(task.task_id)) return true;
+  // 提出済みの同一課題の再選択を禁止（同一セッション中）。
+  if (completedTaskIds.has(task.task_id)) return false;
   const completed = TASKS.filter(t => completedTaskIds.has(t.task_id));
   return !completed.some(t => t.condition === task.condition || t.essay_id === task.essay_id);
 }
@@ -154,6 +154,66 @@ const PREVIEW_ESSAY = "I likes English because it is very interesting. I study E
 function escapeHtml(str) {
   return String(str ?? "")
     .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+
+/**
+ * 教師単独・AI協働の共通提出確認。
+ * 「いいえ」/ Esc は入力欄に戻り、「はい」だけが課題を確定する。
+ */
+function confirmFinalFeedbackSubmission(onConfirm, hasUnsentMessage = false) {
+  if (document.getElementById("fb-submit-confirm-backdrop")) return;
+  const previouslyFocused = document.activeElement;
+  const backdrop = document.createElement("div");
+  backdrop.id = "fb-submit-confirm-backdrop";
+  backdrop.className = "fb-submit-confirm-backdrop";
+  backdrop.innerHTML = `
+    <div class="fb-submit-confirm-dialog" role="dialog" aria-modal="true"
+      aria-labelledby="fb-submit-confirm-title" aria-describedby="fb-submit-confirm-description">
+      <h2 id="fb-submit-confirm-title">最終フィードバックの提出確認</h2>
+      <p id="fb-submit-confirm-description">
+        <strong>一度提出すると、この実験中に同じ課題のフィードバックを再提出・修正することはできません。</strong>
+      </p>
+      ${hasUnsentMessage ? '<p class="fb-submit-unsent-warning">入力中の未送信メッセージはAIに送信されません。</p>' : ""}
+      <p>この内容で提出しますか？</p>
+      <div class="fb-submit-confirm-actions">
+        <button type="button" class="fb-submit-confirm-no">いいえ</button>
+        <button type="button" class="fb-submit-confirm-yes">はい</button>
+      </div>
+    </div>`;
+  document.body.appendChild(backdrop);
+  const noButton = backdrop.querySelector(".fb-submit-confirm-no");
+  const yesButton = backdrop.querySelector(".fb-submit-confirm-yes");
+  let closed = false;
+  const handleKeyDown = event => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      close();
+    } else if (event.key === "Tab") {
+      if (event.shiftKey && document.activeElement === noButton) {
+        event.preventDefault();
+        yesButton.focus();
+      } else if (!event.shiftKey && document.activeElement === yesButton) {
+        event.preventDefault();
+        noButton.focus();
+      }
+    }
+  };
+  const close = () => {
+    if (closed) return false;
+    closed = true;
+    document.removeEventListener("keydown", handleKeyDown, true);
+    backdrop.remove();
+    if (previouslyFocused && typeof previouslyFocused.focus === "function") previouslyFocused.focus();
+    return true;
+  };
+  noButton.addEventListener("click", close);
+  yesButton.addEventListener("click", () => {
+    if (!close()) return;
+    onConfirm();
+  });
+  document.addEventListener("keydown", handleKeyDown, true);
+  noButton.focus();
 }
 
 function getEssayText(task) {
@@ -314,10 +374,10 @@ const taskMenu = {
           const canSelect = isTaskSelectable(task);
           const cardClass = isDone ? "task-card is-done" : "task-card";
           const badgeHtml = isDone
-            ? `<span class="task-status-badge done">実施済み</span>`
+            ? `<span class="task-status-badge done">提出済み</span>`
             : canSelect ? `<span class="task-status-badge pending">未実施</span>`
               : `<span class="task-status-badge pending">選択不可</span>`;
-          const btnText = isDone ? "もう一度開く" : "この作文で開始";
+          const btnText = isDone ? "再提出不可" : "この作文で開始";
           return `
             <div class="${cardClass}">
               <div class="task-card-info">
@@ -338,7 +398,7 @@ const taskMenu = {
       <div class="menu-container">
         <div class="menu-header">
           <h2 class="menu-title">課題選択メニュー</h2>
-          <p class="menu-subtitle">研究者から指定された順序で、教師単独FB・AI協働FBの各1課題を選択してください。作文1・2は重複して使用できません。</p>
+          <p class="menu-subtitle">研究者から指定された順序で、教師単独FB・AI協働FBの各1課題を選択してください。作文1・2は重複して使用できません。一度提出した課題は再提出できません。</p>
         </div>
 
         <div class="participant-id-box">
@@ -394,7 +454,7 @@ const taskMenu = {
           const taskIndex = Number(btn.getAttribute("data-task-index"));
           const nextTask = TASKS[taskIndex];
           if (!nextTask || !isTaskSelectable(nextTask)) {
-            window.alert("各条件1課題ずつ、作文1・2を重複せず選択してください。");
+            window.alert("提出済みの課題は再提出できません。各条件1課題ずつ、作文1・2を重複せず選択してください。");
             return;
           }
           if (!PREVIEW_MODE && !(typeof nextTask.essay_text === "string" && nextTask.essay_text.trim())) {
@@ -601,7 +661,7 @@ const reviewAndRefine = {
         </div>
         <div class="chat-footer-bar">
           <span class="chat-hint-text">※ 右の「送信」ボタン（または Ctrl+Enter）で追質問を送信できます</span>
-          <button type="button" id="btn-chat-finish" class="chat-btn-finish">対話を終了して課題選択へ戻る</button>
+          <button type="button" id="btn-chat-finish" class="chat-btn-finish">最終FBを提出する</button>
         </div>
       </div>
     `;
@@ -680,19 +740,19 @@ const reviewAndRefine = {
       if (btnFinish && !btnFinish.dataset.bound) {
         btnFinish.dataset.bound = "1";
         btnFinish.addEventListener("click", () => {
-          const unsentText = inputEl ? inputEl.value.trim() : "";
-          if (unsentText && !window.confirm("入力欄に未送信のメッセージがあります。送信せずに対話を終了して課題選択へ戻りますか？")) {
-            return;
-          }
           if (finalInputEl) teacherFinalDraft = finalInputEl.value;
           if (!teacherFinalDraft.trim()) {
             if (finalError) finalError.style.display = "block";
             if (finalInputEl) finalInputEl.focus();
             return;
           }
-          pendingReviewAction = "finish";
-          pendingFollowupText = null;
-          survey.completeLastPage();
+          const unsentText = inputEl ? inputEl.value.trim() : "";
+          confirmFinalFeedbackSubmission(() => {
+            btnFinish.disabled = true;
+            pendingReviewAction = "finish";
+            pendingFollowupText = null;
+            survey.completeLastPage();
+          }, Boolean(unsentText));
         });
       }
     };
@@ -719,6 +779,7 @@ const reviewAndRefine = {
       completedTaskOrders.set(selectedTask.task_id, currentTaskOrder);
 
       data.task_completed = true;
+      data.submission_confirmed = true;
       data.response = teacherFinalDraft.trim();
       data.task_started_at = taskStartedAt;
       data.task_completed_at = new Date().toISOString();
@@ -757,7 +818,7 @@ const teacherOnlyFeedback = {
             <label for="teacher-only-final-feedback" class="teacher-final-label">最終FB（教師が作成）</label>
             <textarea id="teacher-only-final-feedback" class="teacher-final-textarea" placeholder="最終フィードバックを入力してください。">${escapeHtml(teacherFinalDraft)}</textarea>
             <div id="teacher-only-error" class="chat-input-error">最終FBを入力してください。</div>
-            <div class="teacher-only-footer"><button type="button" id="teacher-only-finish" class="chat-btn-finish">最終FBを確定して課題選択へ戻る</button></div>
+            <div class="teacher-only-footer"><button type="button" id="teacher-only-finish" class="chat-btn-finish">最終FBを提出する</button></div>
           </div>
         </div>
       </div>`;
@@ -781,7 +842,10 @@ const teacherOnlyFeedback = {
             if (textarea) textarea.focus();
             return;
           }
-          survey.completeLastPage();
+          confirmFinalFeedbackSubmission(() => {
+            finish.disabled = true;
+            survey.completeLastPage();
+          });
         });
       }
     };
@@ -797,6 +861,7 @@ const teacherOnlyFeedback = {
     data.essay_id = selectedTask.essay_id;
     data.response = teacherFinalDraft.trim();
     data.task_completed = true;
+    data.submission_confirmed = true;
     data.task_started_at = taskStartedAt;
     data.task_completed_at = completedAt;
     data.task_duration_ms = taskStartedAt ? Date.parse(completedAt) - Date.parse(taskStartedAt) : null;
